@@ -65,6 +65,24 @@ def test_b2b_far_zone_vs_depot_city_split(deliveries_df):
     assert round(ra_city["on_time"].mean() * 100, 1) == 98.7
 
 
+def test_cost_per_item_ranking(deliveries_df):
+    """README 'Cost Normalization' and the notebook's section 2 and
+    Conclusions: FE is the most expensive zone per item and FC comes right
+    behind it; RN costs more than FC per delivery and less per item.
+    cost_per_item is the notebook's: the mean of transport_cost_eur / n_items."""
+    df = deliveries_df.assign(
+        cost_per_item=deliveries_df["transport_cost_eur"] / deliveries_df["n_items"]
+    )
+    per_item = df.groupby("zone")["cost_per_item"].mean().round(2)
+    per_delivery = df.groupby("zone")["transport_cost_eur"].mean().round(2)
+
+    assert list(per_item.sort_values(ascending=False).index[:2]) == ["FE", "FC"]
+    assert (per_item["FE"], per_item["FC"], per_item["RN"]) == (17.33, 16.43, 11.68)
+    assert (per_delivery["RN"], per_delivery["FC"]) == (47.41, 37.88)
+    assert round((per_delivery["RN"] / per_delivery["FC"] - 1) * 100) == 25
+    assert round((1 - per_item["RN"] / per_item["FC"]) * 100) == 29
+
+
 def test_slot_agrees_with_the_window_the_delivery_was_booked_in(deliveries_df):
     """The slot parsed from route_id, checked against an independent field of
     the same row: AM rounds book 08:00 windows, PM rounds 14:00 ones."""

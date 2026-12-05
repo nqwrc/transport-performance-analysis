@@ -25,7 +25,7 @@ flowchart LR
 
 - **Punctuality Drift Across Stop Sequence**: On-time rate drops from **97% at Stop 1** to **75% by Stop 7** due to cumulative handling delay propagation.
 - **B2B vs B2C Failure Modes**: B2B delivery windows (2h) experience severe lateness in far zones (61.0% in Ferrara vs 98.7% in depot city) due to 60+ km outbound legs.
-- **Cost Normalization (Per Route vs Per Item)**: Consolidating far-zone deliveries reduces per-item cost despite higher route distance costs.
+- **Cost Normalization (Per Route vs Per Item)**: Consolidated loads offset distance only in part: Rimini costs 25% more per delivery than Forlì-Cesena but 29% less per item, while Ferrara, the farthest zone, stays the most expensive per item (€17.33 against €16.43 in Forlì-Cesena).
 
 ---
 
