@@ -5,10 +5,11 @@ notebook are pinned against.
 Run:  pytest
 """
 
+import re
 import shutil
 from pathlib import Path
 
-from tests.conftest import REPO_ROOT, run_python
+from tests.conftest import REPO_ROOT, load_deliveries, run_python
 
 
 def generate_in(tmp_path: Path, name: str) -> Path:
@@ -60,3 +61,22 @@ def test_generator_covers_26_weeks_of_weekday_rounds_from_2026_01_07(tmp_path):
     assert min(dates) == "2026-01-07"
     assert max(dates) == "2026-07-05"  # 26 weeks * Mon-Fri, last week's Friday
     assert len(dates) == 130  # 26 weeks * 5 weekdays, no weekend rounds
+
+
+def test_slot_parsing_survives_a_tenth_van(tmp_path):
+    """The route_id edge case: with VANS >= 10 the ids end in V10, V11, ...
+    and a slice counted from the end of the string lands on "M-" instead of
+    "AM". Run the real generator with ten vans and check every slot."""
+    source = (REPO_ROOT / "data" / "generate_data.py").read_text(encoding="utf-8")
+    ten_vans, replaced = re.subn(r"^VANS = \d+$", "VANS = 10", source, flags=re.M)
+    assert replaced == 1, "VANS assignment not found in generate_data.py"
+
+    run_dir = tmp_path / "ten_vans"
+    (run_dir / "data").mkdir(parents=True)
+    (run_dir / "data" / "generate_data.py").write_text(ten_vans, encoding="utf-8")
+    run_python("data/generate_data.py", cwd=run_dir)
+    df = load_deliveries(run_dir / "data" / "deliveries.csv")
+
+    assert df["route_id"].str.endswith("-V10").any()
+    assert set(df["slot"].unique()) == {"AM", "PM"}
+    assert (df["slot"] == df["window_start"].map({"08:00": "AM", "14:00": "PM"})).all()

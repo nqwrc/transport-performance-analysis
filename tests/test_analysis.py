@@ -5,17 +5,22 @@ data/generate_data.py). If the generator changes, these will need
 re-measuring and updating alongside it -- see tests/conftest.py's
 load_deliveries for exactly how each column is derived.
 
-Also documents a known latent bug: the notebook extracts AM/PM from
-route_id with a fixed slice, df['route_id'].str[-5:-3], which assumes a
-single-digit van id. It works today because VANS = 3 in data/generate_data.py;
-it silently breaks once a 10th van is introduced. See
-test_slot_extraction_breaks_past_9_vans below.
+The AM/PM slot used to come from a fixed slice, route_id.str[-5:-3], which
+was right only while every van id had one digit (V1..V9). It is now the
+fourth "-"-separated field; the last two tests below check it against the
+booked window and against the notebook's own source line, and
+test_generate_data.py runs the generator with ten vans.
 
 Run:  pytest
 """
 
-VANS = 3  # data/generate_data.py -- the slot-extraction slice below is only
-# correct while every van id is a single digit ("V1".."V9").
+import inspect
+import json
+
+from tests.conftest import REPO_ROOT, load_deliveries
+
+NOTEBOOK = REPO_ROOT / "notebooks" / "01_transport_analysis.ipynb"
+SLOT_OF_WINDOW = {"08:00": "AM", "14:00": "PM"}  # generate_data.py SLOTS
 
 
 def test_overall_on_time_rate(deliveries_df):
@@ -60,27 +65,31 @@ def test_b2b_far_zone_vs_depot_city_split(deliveries_df):
     assert round(ra_city["on_time"].mean() * 100, 1) == 98.7
 
 
-def test_slot_extraction_matches_the_actual_slot_field(deliveries_df):
-    """The route_id slice the notebook uses agrees with a robust split, for
-    every row in the committed dataset -- today's positive case for the
-    boundary documented below."""
-    from_slice = deliveries_df["route_id"].str[-5:-3]
-    from_split = deliveries_df["route_id"].str.split("-").str[3]
+def test_slot_agrees_with_the_window_the_delivery_was_booked_in(deliveries_df):
+    """The slot parsed from route_id, checked against an independent field of
+    the same row: AM rounds book 08:00 windows, PM rounds 14:00 ones."""
+    expected = deliveries_df["window_start"].map(SLOT_OF_WINDOW)
 
-    assert set(from_slice.unique()) == {"AM", "PM"}
-    assert (from_slice == from_split).all()
+    assert set(deliveries_df["slot"].unique()) == {"AM", "PM"}
+    assert (deliveries_df["slot"] == expected).all()
 
 
-def test_slot_extraction_breaks_past_9_vans():
-    """Documents the boundary rather than fixing it (fixing it means editing
-    the notebook, out of scope here): route_id.str[-5:-3] counts from the end
-    of the string, so it only lands on "AM"/"PM" while every van id is one
-    digit. VANS = 3 in data/generate_data.py today keeps every id in "V1".."V9",
-    so the bug is latent, not triggered -- but it is a ticking one: reached the
-    day someone raises VANS to 10 without revisiting this slice."""
-    single_digit_van = "2026-01-07-AM-V9"
-    assert single_digit_van[-5:-3] == "AM"
+def test_the_notebook_derives_the_slot_the_same_way_as_the_tests():
+    """load_deliveries mirrors the notebook's first code cell by hand. This
+    pins the line where the two can silently disagree, so editing the slot
+    derivation on one side only fails here instead of passing unnoticed."""
 
-    double_digit_van = "2026-01-07-AM-V10"
-    assert double_digit_van[-5:-3] == "M-"  # silently wrong, not an error
-    assert VANS < 10, "VANS grew past single digits: revisit the route_id slot slice"
+    def slot_lines(source: str) -> list[str]:
+        return [
+            line.split("#")[0].strip()
+            for line in source.splitlines()
+            if line.strip().startswith('df["slot"]')
+        ]
+
+    notebook = json.loads(NOTEBOOK.read_text(encoding="utf-8"))
+    first_code_cell = next(c for c in notebook["cells"] if c["cell_type"] == "code")
+    in_notebook = slot_lines("".join(first_code_cell["source"]))
+    in_conftest = slot_lines(inspect.getsource(load_deliveries))
+
+    assert len(in_notebook) == 1, in_notebook
+    assert in_notebook == in_conftest

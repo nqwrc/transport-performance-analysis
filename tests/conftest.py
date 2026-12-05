@@ -9,7 +9,8 @@ deliveries_df reimplements the derived columns notebooks/01_transport_analysis.i
 computes in its first code cell (arrival/window datetimes, on_time, slot) against
 the committed, seeded CSV. That means the headline-number tests pin the notebook's
 published results, not the notebook's code -- if the notebook's derivation logic
-changes, these tests will not catch the drift on their own.
+changes, these tests will not catch the drift on their own. The one exception is
+the slot line, which test_analysis.py compares with the notebook's source.
 """
 
 import subprocess
@@ -48,7 +49,8 @@ def load_deliveries(csv_path: Path) -> pd.DataFrame:
     Mirrors notebooks/01_transport_analysis.ipynb cell 1 exactly: keep_default_na=False
     (an empty discrepancy_type means "nothing went wrong", not NaN), arrival/window
     datetimes rebuilt from the text time columns, on_time, late_minutes, and the
-    slot extracted from route_id ("2026-01-07-AM-V1" -> "AM").
+    slot, the fourth "-"-separated field of route_id ("2026-01-07-AM-V1" -> "AM").
+    Split, not a fixed slice from the end: the van id can grow past one digit.
     """
     df = pd.read_csv(csv_path, parse_dates=["delivery_date"], keep_default_na=False)
 
@@ -59,7 +61,7 @@ def load_deliveries(csv_path: Path) -> pd.DataFrame:
 
     df["on_time"] = (df["arrival"] >= df["w_start"]) & (df["arrival"] <= df["w_end"])
     df["late_minutes"] = (df["arrival"] - df["w_end"]).dt.total_seconds() / 60
-    df["slot"] = df["route_id"].str[-5:-3]  # "AM" or "PM", from 2026-01-07-AM-V1
+    df["slot"] = df["route_id"].str.split("-").str[3]  # "AM" or "PM": 2026-01-07-AM-V1 -> AM
 
     return df
 
